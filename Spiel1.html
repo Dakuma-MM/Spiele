@@ -1,0 +1,663 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spiel1 - Pokemon Krach im Pilzreich</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --yellow: #ffe066;
+      --ink: #17213c;
+      --pink: #ff86b7;
+      --sky: #72d6ff;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      overflow-x: hidden;
+      font-family: "Trebuchet MS", system-ui, sans-serif;
+      color: white;
+      background:
+        radial-gradient(circle at 15% 10%, rgba(255, 255, 255, .9) 0 3%, transparent 3.5%),
+        radial-gradient(circle at 80% 20%, rgba(255, 255, 255, .8) 0 4%, transparent 4.5%),
+        linear-gradient(180deg, #45bdf3 0%, #a5e7ff 58%, #72cf74 58%, #359d4e 100%);
+    }
+
+    .game-shell {
+      width: min(960px, calc(100vw - 24px));
+      border: 5px solid var(--ink);
+      border-radius: 18px;
+      overflow: hidden;
+      background: var(--ink);
+      box-shadow: 0 14px 0 #273b67, 0 24px 45px rgba(12, 49, 76, .35);
+    }
+
+    header {
+      min-height: 68px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 16px;
+      background: #25345e;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(18px, 3vw, 28px);
+      line-height: 1;
+      text-shadow: 3px 3px 0 #0d1431;
+    }
+
+    .stats {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      font-weight: 900;
+    }
+
+    .pill {
+      min-width: 82px;
+      padding: 8px 10px;
+      border: 2px solid white;
+      border-radius: 999px;
+      text-align: center;
+      background: #192447;
+    }
+
+    .stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #72d6ff;
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      image-rendering: pixelated;
+    }
+
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+      background: rgba(23, 33, 60, .72);
+      backdrop-filter: blur(3px);
+    }
+
+    .overlay[hidden] { display: none; }
+
+    .card {
+      width: min(560px, 92%);
+      padding: 18px;
+      border: 4px solid white;
+      border-radius: 16px;
+      text-align: center;
+      background: #25345e;
+      box-shadow: 8px 8px 0 rgba(13, 20, 49, .8);
+    }
+
+    .card h2 {
+      margin: 0 0 12px;
+      color: var(--yellow);
+      font-size: clamp(24px, 5vw, 44px);
+    }
+
+    .card p { margin: 8px 0 14px; }
+
+    .characters {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+    }
+
+    button {
+      border: 3px solid white;
+      border-radius: 12px;
+      cursor: pointer;
+      color: white;
+      font: 900 16px "Trebuchet MS", sans-serif;
+      background: #ef5a5a;
+      box-shadow: 0 5px 0 #9f303d;
+      transition: transform .08s, filter .08s;
+    }
+
+    button:hover { filter: brightness(1.1); }
+    button:active { transform: translateY(4px); box-shadow: 0 1px 0 #9f303d; }
+
+    .character {
+      min-height: 98px;
+      padding: 8px 4px;
+      background: #3d538a;
+    }
+
+    .face {
+      display: block;
+      font-size: 36px;
+      line-height: 1;
+    }
+
+    .controls {
+      display: flex;
+      justify-content: center;
+      gap: 10px;
+      padding: 10px;
+      background: #25345e;
+      user-select: none;
+      touch-action: none;
+    }
+
+    .controls button {
+      width: 82px;
+      height: 58px;
+      font-size: 24px;
+    }
+
+    .jump-button {
+      width: 118px !important;
+      background: #ffb400;
+      color: #3a2a13;
+      box-shadow: 0 5px 0 #bd7411;
+    }
+
+    @media (min-width: 700px) {
+      .controls { display: none; }
+    }
+
+    @media (max-width: 540px) {
+      .game-shell { width: calc(100vw - 10px); border-width: 3px; }
+      header { min-height: 58px; padding: 7px 8px; }
+      .pill { min-width: 64px; padding: 6px 5px; font-size: 13px; }
+      .characters { gap: 5px; }
+      .character { min-height: 82px; font-size: 13px; }
+      .face { font-size: 30px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="game-shell" aria-label="Spiel1">
+    <header>
+      <h1>Pokémon-Platsch</h1>
+      <div class="stats" aria-live="polite">
+        <div class="pill" id="score">Beeren 0/7</div>
+        <div class="pill" id="lives">Leben 3</div>
+      </div>
+    </header>
+
+    <section class="stage" id="stage">
+      <canvas id="game" width="960" height="540" aria-label="Plattformspiel"></canvas>
+      <div class="overlay" id="overlay">
+        <div class="card" id="startCard">
+          <h2>Wer geht los?</h2>
+          <p>Wähle deinen Held und sammle alle Beeren!</p>
+          <div class="characters">
+            <button class="character" data-character="pikatshu"><span class="face">⚡</span>Pikatshu</button>
+            <button class="character" data-character="memmeon"><span class="face">🐾</span>Memmeon</button>
+            <button class="character" data-character="kupfu"><span class="face">🥊</span>Kupfu</button>
+          </div>
+        </div>
+        <div class="card" id="resultCard" hidden>
+          <h2 id="resultTitle">Geschafft!</h2>
+          <p id="resultText"></p>
+          <button id="restart">Nochmal machen</button>
+        </div>
+      </div>
+    </section>
+
+    <nav class="controls" aria-label="Spielsteuerung">
+      <button id="left" aria-label="Nach links">◀</button>
+      <button id="right" aria-label="Nach rechts">▶</button>
+      <button id="jump" class="jump-button" aria-label="Springen">HOPP!</button>
+    </nav>
+  </main>
+
+  <script>
+    "use strict";
+
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    const overlay = document.getElementById("overlay");
+    const startCard = document.getElementById("startCard");
+    const resultCard = document.getElementById("resultCard");
+    const resultTitle = document.getElementById("resultTitle");
+    const resultText = document.getElementById("resultText");
+    const scoreElement = document.getElementById("score");
+    const livesElement = document.getElementById("lives");
+
+    const worldWidth = 1600;
+    const gravity = 0.72;
+    const keys = { left: false, right: false, jump: false };
+
+    const platforms = [
+      { x: 0, y: 470, w: 310, h: 70 },
+      { x: 355, y: 470, w: 250, h: 70 },
+      { x: 650, y: 470, w: 300, h: 70 },
+      { x: 995, y: 470, w: 605, h: 70 },
+      { x: 180, y: 365, w: 150, h: 25 },
+      { x: 410, y: 330, w: 180, h: 25 },
+      { x: 680, y: 370, w: 155, h: 25 },
+      { x: 890, y: 300, w: 170, h: 25 },
+      { x: 1120, y: 390, w: 180, h: 25 },
+      { x: 1360, y: 330, w: 150, h: 25 }
+    ];
+
+    const characterStyles = {
+      pikatshu: { body: "#ffd84d", accent: "#ef6b32", ear: "#30334f", name: "Pikatshu" },
+      memmeon: { body: "#efb46d", accent: "#c66d43", ear: "#7b4a45", name: "Memmeon" },
+      kupfu: { body: "#8896a7", accent: "#c8785d", ear: "#545a68", name: "Kupfu" }
+    };
+
+    let player;
+    let berries;
+    let enemies;
+    let cameraX = 0;
+    let score = 0;
+    let lives = 3;
+    let invincible = 0;
+    let running = false;
+    let lastTime = 0;
+
+    function makeLevel() {
+      berries = [
+        { x: 215, y: 328, got: false },
+        { x: 450, y: 293, got: false },
+        { x: 720, y: 333, got: false },
+        { x: 928, y: 263, got: false },
+        { x: 1160, y: 353, got: false },
+        { x: 1400, y: 293, got: false },
+        { x: 1510, y: 425, got: false }
+      ];
+
+      enemies = [
+        { x: 550, y: 434, w: 36, h: 36, speed: 1.2, min: 410, max: 575 },
+        { x: 760, y: 434, w: 36, h: 36, speed: 1.4, min: 675, max: 900 },
+        { x: 1180, y: 434, w: 36, h: 36, speed: 1.6, min: 1040, max: 1450 }
+      ];
+    }
+
+    function startGame(characterKey) {
+      makeLevel();
+      score = 0;
+      lives = 3;
+      invincible = 0;
+      cameraX = 0;
+      player = {
+        x: 70,
+        y: 410,
+        w: 42,
+        h: 54,
+        vx: 0,
+        vy: 0,
+        onGround: false,
+        characterKey,
+        facing: 1
+      };
+      updateStats();
+      startCard.hidden = true;
+      resultCard.hidden = true;
+      overlay.hidden = true;
+      running = true;
+      lastTime = performance.now();
+      requestAnimationFrame(loop);
+    }
+
+    function updateStats() {
+      scoreElement.textContent = `Beeren ${score}/${berries ? berries.length : 7}`;
+      livesElement.textContent = `Leben ${lives}`;
+    }
+
+    function rectsOverlap(a, b) {
+      return a.x < b.x + b.w && a.x + a.w > b.x &&
+             a.y < b.y + b.h && a.y + a.h > b.y;
+    }
+
+    function respawn() {
+      lives -= 1;
+      updateStats();
+      if (lives <= 0) {
+        finish(false);
+        return;
+      }
+      player.x = 70;
+      player.y = 410;
+      player.vx = 0;
+      player.vy = 0;
+      invincible = 120;
+    }
+
+    function finish(won) {
+      running = false;
+      startCard.hidden = true;
+      resultCard.hidden = false;
+      overlay.hidden = false;
+      resultTitle.textContent = won ? "Königlich lecker!" : "Hoppla, ausgerutscht!";
+      resultText.textContent = won
+        ? `${characterStyles[player.characterKey].name} hat alle Beeren gesammelt und den Krach beendet!`
+        : "Die Krachwürfel haben gewonnen. Versuch es noch einmal!";
+    }
+
+    function update() {
+      if (!running) return;
+
+      if (keys.left) {
+        player.vx = Math.max(player.vx - 0.65, -6);
+        player.facing = -1;
+      } else if (keys.right) {
+        player.vx = Math.min(player.vx + 0.65, 6);
+        player.facing = 1;
+      } else {
+        player.vx *= 0.78;
+      }
+
+      if (keys.jump && player.onGround) {
+        player.vy = -14;
+        player.onGround = false;
+      }
+
+      player.vy += gravity;
+      player.x += player.vx;
+      player.x = Math.max(0, Math.min(worldWidth - player.w, player.x));
+
+      player.y += player.vy;
+      player.onGround = false;
+
+      for (const platform of platforms) {
+        if (rectsOverlap(player, platform) && player.vy >= 0 &&
+            player.y + player.h - player.vy <= platform.y + 8) {
+          player.y = platform.y - player.h;
+          player.vy = 0;
+          player.onGround = true;
+        }
+      }
+
+      if (player.y > canvas.height + 120) respawn();
+
+      for (const berry of berries) {
+        if (!berry.got) {
+          const berryBox = { x: berry.x - 14, y: berry.y - 14, w: 28, h: 28 };
+          if (rectsOverlap(player, berryBox)) {
+            berry.got = true;
+            score += 1;
+            updateStats();
+            if (score === berries.length) finish(true);
+          }
+        }
+      }
+
+      for (const enemy of enemies) {
+        enemy.x += enemy.speed;
+        if (enemy.x < enemy.min || enemy.x + enemy.w > enemy.max) enemy.speed *= -1;
+
+        if (invincible <= 0 && rectsOverlap(player, enemy)) {
+          const jumpedOn = player.vy > 2 && player.y + player.h - enemy.y < 25;
+          if (jumpedOn) {
+            enemy.x = enemy.min;
+            player.vy = -9;
+          } else {
+            respawn();
+          }
+        }
+      }
+      if (invincible > 0) invincible -= 1;
+
+      cameraX += (Math.max(0, Math.min(worldWidth - canvas.width, player.x - 330)) - cameraX) * 0.12;
+    }
+
+    function roundedRect(x, y, w, h, radius, fill) {
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, radius);
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+
+    function drawBackground() {
+      const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      gradient.addColorStop(0, "#72d6ff");
+      gradient.addColorStop(0.72, "#baf2ff");
+      gradient.addColorStop(1, "#72cf74");
+      ctx.fillStyle = gradient;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = "rgba(255,255,255,.85)";
+      for (const cloud of [[120, 85, 55], [470, 55, 42], [810, 110, 62], [1260, 70, 48]]) {
+        const x = cloud[0] - cameraX * 0.18;
+        const y = cloud[1];
+        ctx.beginPath();
+        ctx.arc(x, y, cloud[2] * .35, 0, Math.PI * 2);
+        ctx.arc(x + cloud[2] * .32, y - 8, cloud[2] * .45, 0, Math.PI * 2);
+        ctx.arc(x + cloud[2] * .7, y, cloud[2] * .35, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.fillStyle = "#63b765";
+      ctx.beginPath();
+      ctx.moveTo(0, 470);
+      for (let x = 0; x <= 960; x += 120) {
+        ctx.quadraticCurveTo(x + 60 - cameraX * .05, 330 + (x % 240 === 0 ? 15 : -10), x + 120, 470);
+      }
+      ctx.lineTo(960, 540);
+      ctx.lineTo(0, 540);
+      ctx.fill();
+
+      ctx.fillStyle = "#4b9b50";
+      ctx.fillRect(0, 450, 960, 90);
+    }
+
+    function drawPlatforms() {
+      for (const platform of platforms) {
+        const x = platform.x - cameraX;
+        if (x > canvas.width || x + platform.w < 0) continue;
+        roundedRect(x, platform.y, platform.w, platform.h, 4, "#8e5a34");
+        ctx.fillStyle = "#63bd4d";
+        ctx.fillRect(x, platform.y, platform.w, 12);
+        ctx.fillStyle = "#3c9342";
+        for (let bx = x + 10; bx < x + platform.w; bx += 24) {
+          ctx.fillRect(bx, platform.y + 12, 12, 8);
+        }
+        ctx.fillStyle = "#71472d";
+        for (let bx = x + 18; bx < x + platform.w; bx += 35) {
+          ctx.fillRect(bx, platform.y + 32, 8, 18);
+        }
+      }
+    }
+
+    function drawBerries() {
+      for (const berry of berries) {
+        if (berry.got) continue;
+        const x = berry.x - cameraX;
+        if (x < -30 || x > canvas.width + 30) continue;
+        ctx.save();
+        ctx.translate(x, berry.y);
+        ctx.rotate(Math.sin(performance.now() / 180 + berry.x) * 0.12);
+        ctx.fillStyle = "#b64078";
+        ctx.beginPath();
+        ctx.arc(-7, 2, 10, 0, Math.PI * 2);
+        ctx.arc(7, 2, 10, 0, Math.PI * 2);
+        ctx.arc(0, 10, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = "#74dd63";
+        ctx.fillRect(-2, -16, 4, 12);
+        ctx.restore();
+      }
+    }
+
+    function drawEnemy(enemy) {
+      const x = enemy.x - cameraX;
+      ctx.save();
+      ctx.translate(x + enemy.w / 2, enemy.y);
+      ctx.fillStyle = "#8c5fd6";
+      ctx.beginPath();
+      ctx.roundRect(-18, 6, 36, 30, 10);
+      ctx.fill();
+      ctx.fillStyle = "white";
+      ctx.beginPath();
+      ctx.arc(-8, 14, 4, 0, Math.PI * 2);
+      ctx.arc(8, 14, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#1c1638";
+      ctx.beginPath();
+      ctx.arc(-8, 15, 2, 0, Math.PI * 2);
+      ctx.arc(8, 15, 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ef5a79";
+      ctx.fillRect(-12, 28, 24, 8);
+      ctx.restore();
+    }
+
+    function drawPlayer() {
+      if (invincible > 0 && Math.floor(invincible / 5) % 2 === 0) return;
+      const style = characterStyles[player.characterKey];
+      const x = player.x - cameraX;
+      const y = player.y;
+
+      ctx.save();
+      ctx.translate(x + player.w / 2, y + player.h / 2);
+      ctx.scale(player.facing, 1);
+
+      ctx.fillStyle = style.ear;
+      ctx.beginPath();
+      ctx.moveTo(-16, -20);
+      ctx.lineTo(-11, -34);
+      ctx.lineTo(-3, -20);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(16, -20);
+      ctx.lineTo(11, -34);
+      ctx.lineTo(3, -20);
+      ctx.fill();
+
+      ctx.fillStyle = style.body;
+      ctx.beginPath();
+      ctx.ellipse(0, 2, 20, 25, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = style.accent;
+      ctx.beginPath();
+      ctx.ellipse(0, 14, 13, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "white";
+      ctx.beginPath();
+      ctx.arc(-7, -7, 5, 0, Math.PI * 2);
+      ctx.arc(7, -7, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#17213c";
+      ctx.beginPath();
+      ctx.arc(-5, -6, 2.5, 0, Math.PI * 2);
+      ctx.arc(9, -6, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = "#17213c";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(2, 2, 7, 0.15, Math.PI - 0.15);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawGoal() {
+      const x = 1518 - cameraX;
+      ctx.fillStyle = "#f6efbf";
+      ctx.fillRect(x, 375, 8, 95);
+      ctx.fillStyle = "#ffcf33";
+      ctx.beginPath();
+      ctx.moveTo(x + 8, 382);
+      ctx.lineTo(x + 58, 398);
+      ctx.lineTo(x + 8, 415);
+      ctx.fill();
+      ctx.fillStyle = "#17213c";
+      ctx.font = "900 17px Trebuchet MS";
+      ctx.fillText("ZIEL", x - 12, 365);
+    }
+
+    function draw() {
+      drawBackground();
+      drawPlatforms();
+      drawBerries();
+      for (const enemy of enemies) drawEnemy(enemy);
+      drawGoal();
+      drawPlayer();
+    }
+
+    function loop(time) {
+      if (!running) {
+        draw();
+        return;
+      }
+      const elapsed = time - lastTime;
+      if (elapsed > 1000 / 30) {
+        update();
+        draw();
+        lastTime = time;
+      }
+      if (running) requestAnimationFrame(loop);
+    }
+
+    function setKey(code, pressed) {
+      if (code === "ArrowLeft" || code === "KeyA") keys.left = pressed;
+      if (code === "ArrowRight" || code === "KeyD") keys.right = pressed;
+      if (code === "ArrowUp" || code === "KeyW" || code === "Space") keys.jump = pressed;
+    }
+
+    window.addEventListener("keydown", (event) => {
+      if (["ArrowLeft", "ArrowRight", "ArrowUp", "Space"].includes(event.code)) event.preventDefault();
+      setKey(event.code, true);
+    });
+    window.addEventListener("keyup", (event) => setKey(event.code, false));
+    window.addEventListener("blur", () => {
+      keys.left = false;
+      keys.right = false;
+      keys.jump = false;
+    });
+
+    function bindButton(id, keyName) {
+      const button = document.getElementById(id);
+      const press = (event) => {
+        event.preventDefault();
+        keys[keyName] = true;
+      };
+      const release = (event) => {
+        event.preventDefault();
+        keys[keyName] = false;
+      };
+      button.addEventListener("pointerdown", press);
+      button.addEventListener("pointerup", release);
+      button.addEventListener("pointerleave", release);
+      button.addEventListener("pointercancel", release);
+    }
+
+    bindButton("left", "left");
+    bindButton("right", "right");
+    bindButton("jump", "jump");
+
+    document.querySelectorAll(".character").forEach((button) => {
+      button.addEventListener("click", () => startGame(button.dataset.character));
+    });
+
+    document.getElementById("restart").addEventListener("click", () => {
+      overlay.hidden = false;
+      startCard.hidden = false;
+      resultCard.hidden = true;
+    });
+
+    makeLevel();
+    player = {
+      x: 70, y: 410, w: 42, h: 54, vx: 0, vy: 0,
+      onGround: false, characterKey: "pikatshu", facing: 1
+    };
+    draw();
+  </script>
+</body>
+</html>
